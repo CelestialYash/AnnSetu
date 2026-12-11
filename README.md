@@ -79,10 +79,20 @@ You need Node.js 18 or later.
 git clone https://github.com/CelestialYash/Adhvit-Hackathon.git
 cd Adhvit-Hackathon
 npm install
+cp .env.example .env   # then fill in your Firebase web config
 npm run dev
 ```
 
-Open http://localhost:5173. No API keys or backend are needed: data is stored in the browser and syncs live between tabs. Each tab keeps its own sign-in, so you can be a kitchen in one tab and an NGO in another and watch updates arrive instantly.
+Open http://localhost:5173. Data lives in Firebase (Firestore), so every browser and phone sees the same listings live, and nothing is lost when a browser is cleared. Each tab keeps its own sign-in, so you can be a kitchen in one tab and an NGO in another and watch updates arrive instantly.
+
+### Firebase setup
+
+1. Create a Firebase project and register a web app. Copy its config values into `.env`.
+2. In **Authentication → Sign-in method**, enable **Email/Password**.
+3. Create a **Firestore** database.
+4. In **Firestore → Rules**, paste the contents of [`firestore.rules`](firestore.rules) and publish. (Or run `firebase deploy --only firestore:rules` with the Firebase CLI.)
+
+The first time anyone signs in with a demo account, the demo data is loaded into Firestore and that demo person's sign-in is created automatically.
 
 ### Demo accounts
 
@@ -116,7 +126,7 @@ The **Demo tools** button moves the clock forward (to trigger volunteer alerts, 
 | Frontend | React 19, React Router, Vite |
 | Maps | Leaflet with OpenStreetMap tiles (no API key) |
 | QR | `qrcode.react` to generate passes, `html5-qrcode` to scan them |
-| Data | Local-first store in `localStorage`, synced across tabs |
+| Data | Firebase Firestore (live sync, offline cache) and Firebase Auth |
 | Styling | Hand-written CSS with pastel colours per role, Bricolage Grotesque and Instrument Sans |
 
 ## Project structure
@@ -142,9 +152,9 @@ src/
 
 ## Moving to production
 
-All business rules live in `logic.js` as pure functions, and all data access goes through `store.js`. To run it for real:
+All business rules live in `logic.js` as pure functions, and all data access goes through `store.js`, which syncs with Firestore. Every change is written as one atomic batch, and the security rules accept a write only if it raises each document's `rev` by one, so two NGOs can't claim the same plates. To run it for real:
 
-- Re-implement `store.js` on Firebase (Firestore and Auth) or Node.js with Postgres. Use a transaction in `reserve()` so two NGOs can't claim the same food.
+- Tighten the security rules: limit who can edit each document, hide phone numbers from public reads, and remove the delete rule used by *Reset demo data*.
 - Run `runMaintenance()` (expiry, no-shows, volunteer alerts) as a scheduled job.
 - Send alerts as push notifications (FCM) and SMS instead of in-app toasts.
 - Store photos in object storage instead of the browser.

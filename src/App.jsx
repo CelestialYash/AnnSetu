@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { runMaintenance, useSessionUser } from './lib/store.js'
+import { runMaintenance, useSessionUser, useStatus } from './lib/store.js'
 import { PublicTopBar, AppShell, Toasts, DemoTools } from './components/Shell.jsx'
 import Landing from './pages/Landing.jsx'
 import { Login, Join } from './pages/Auth.jsx'
@@ -12,6 +12,23 @@ import MyPickups from './pages/MyPickups.jsx'
 import Requests from './pages/Requests.jsx'
 import Messages from './pages/Messages.jsx'
 import Admin from './pages/Admin.jsx'
+
+function Connecting({ status, error }) {
+  const message = {
+    loading: ['Connecting…', 'Loading the latest food listings.'],
+    unconfigured: ['Firebase isn’t set up', 'Copy .env.example to .env, fill in your Firebase web config, and restart the dev server.'],
+    error: error === 'rules'
+      ? ['Can’t read the database', 'Firestore refused access. Publish the rules in firestore.rules from the Firebase console, then reload.']
+      : ['Can’t reach the database', `Check your connection and reload. (${error})`],
+  }[status]
+  return (
+    <div className="connecting" role="status">
+      {status === 'loading' && <span className="spinner" aria-hidden="true" />}
+      <h2>{message[0]}</h2>
+      <p className="muted">{message[1]}</p>
+    </div>
+  )
+}
 
 function AppHome() {
   const user = useSessionUser()
@@ -40,13 +57,14 @@ function Public({ children }) {
 export default function App() {
   const { pathname } = useLocation()
   useEffect(() => {
-    localStorage.removeItem('annsetu:data:v1')
-    localStorage.removeItem('annsetu:data:v2')
+    ;['v1', 'v2', 'v3'].forEach((v) => localStorage.removeItem(`annsetu:data:${v}`))
     runMaintenance()
     const t = setInterval(runMaintenance, 4000)
     return () => clearInterval(t)
   }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const { status, error } = useStatus()
+  if (status !== 'ready') return <Connecting status={status} error={error} />
 
   return (
     <>

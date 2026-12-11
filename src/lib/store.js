@@ -1,38 +1,90 @@
-// Local-first data layer. Shared state lives in localStorage so every tab sees the same data,
-// and the signed-in user lives in sessionStorage so each tab can be a different person.
-// Every action goes through commit(); swapping to Firebase means re-implementing this file only.
+// Data layer on Firebase. Firestore keeps one document per user, listing, claim, request, message and
+// notification, and live listeners keep an in-memory copy that the pages read synchronously.
+// Every action still goes through commit(): it runs the rule on a copy of the data, shows the result at
+// once, and writes only the documents that changed in one atomic batch. Each document carries a `rev`
+// number, and the security rules accept a write only if it bumps rev by exactly one, so two people
+// changing the same thing at the same moment can't overwrite each other: the later write is rejected.
 import { useSyncExternalStore, useEffect, useState } from 'react'
-import { seedState } from './seed.js'
+import { collection, doc, onSnapshot, writeBatch } from 'firebase/firestore'
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth'
+import { db, auth, configured } from './firebase.js'
+import { seedState, DEMO_PASSWORD } from './seed.js'
 import * as R from './logic.js'
 
-const KEY = 'annsetu:data:v3'
-const SESSION = 'annsetu:session'
+const COLS = ['users', 'listings', 'claims', 'requests', 'messages', 'notifications']
+const PRIVATE = ['messages', 'notifications'] // readable only when signed in
+const SORT_BY = { users: 'joinedAt', listings: 'createdAt', claims: 'reservedAt', requests: 'createdAt', messages: 'at', notifications: 'at' }
+const META = 'app'
 
-function load() {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw)
-  } catch { /* fall through to seed */ }
-  const s = seedState(Date.now())
-  localStorage.setItem(KEY, JSON.stringify(s))
-  return s
-}
-
-let state = load()
-let sessionId = sessionStorage.getItem(SESSION)
+let state = { users: [], listings: [], claims: [], requests: [], messages: [], notifications: [], clockOffset: 0, seeded: false, metaRev: 0 }
+let status = configured ? 'loading' : 'unconfigured' // loading | ready | unconfigured | error
+let statusError = ''
+let authEmail = null
+const loaded = new Set()
 const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())
-
-window.addEventListener('storage', (e) => {
-  if (e.key === KEY) { state = load(); emit() }
-})
-
 const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn))
+
+/* ---------- live sync from Firestore ---------- */
+
+const sortDocs = (col, docs) => {
+  const k = SORT_BY[col]
+  return docs.sort((a, b) => (a[k] ?? 0) - (b[k] ?? 0) || (a.id < b.id ? -1 : 1))
+}
+
+function markLoaded(key) {
+  loaded.add(key)
+  if (status === 'loading' && loaded.has('auth') && loaded.has('meta') && COLS.every((c) => loaded.has(c))) {
+    status = 'ready'
+    readyWaiters.splice(0).forEach((r) => r())
+  }
+  emit()
+}
+
+const readyWaiters = []
+const whenReady = () => (status === 'ready' ? Promise.resolve() : new Promise((r) => readyWaiters.push(r)))
+
+function onError(key) {
+  return (err) => {
+    console.error(`Firestore ${key}:`, err)
+    if (status === 'loading') { status = 'error'; statusError = err.code === 'permission-denied' ? 'rules' : err.message; emit() }
+  }
+}
+
+function listen(col) {
+  return onSnapshot(collection(db, col), (snap) => {
+    state = { ...state, [col]: sortDocs(col, snap.docs.map((d) => d.data())) }
+    markLoaded(col)
+  }, onError(col))
+}
+
+const privateUnsubs = {}
+if (configured) {
+  COLS.filter((c) => !PRIVATE.includes(c)).forEach(listen)
+  onSnapshot(doc(db, 'meta', META), (snap) => {
+    const m = snap.data()
+    state = { ...state, seeded: snap.exists(), clockOffset: m?.clockOffset || 0, metaRev: m?.rev || 0 }
+    markLoaded('meta')
+  }, onError('meta'))
+
+  onAuthStateChanged(auth, (u) => {
+    authEmail = u?.email?.toLowerCase() || null
+    // Messages and notifications need a signed-in user, so (re)attach those listeners on every sign-in change.
+    PRIVATE.forEach((col) => {
+      privateUnsubs[col]?.()
+      delete privateUnsubs[col]
+      if (u) { loaded.delete(col); privateUnsubs[col] = listen(col) } else { state = { ...state, [col]: [] }; markLoaded(col) }
+    })
+    markLoaded('auth')
+  })
+}
+
+export const useStatus = () => ({ status: useSyncExternalStore(subscribe, () => status), error: statusError })
 export const useData = () => useSyncExternalStore(subscribe, () => state)
 export function useSessionUser() {
   const s = useData()
-  const id = useSyncExternalStore(subscribe, () => sessionId)
-  return (id && s.users.find((u) => u.id === id)) || null
+  const email = useSyncExternalStore(subscribe, () => authEmail)
+  return (email && s.users.find((u) => u.email?.toLowerCase() === email)) || null
 }
 export const nowOf = (s) => Date.now() + (s.clockOffset || 0)
 
@@ -46,17 +98,64 @@ export function useNow(interval = 1000) {
   return nowOf(s)
 }
 
-function commit(fn) {
-  const draft = load()
+/* ---------- writes ---------- */
+
+const syncErrorListeners = new Set()
+export const onSyncError = (fn) => (syncErrorListeners.add(fn), () => syncErrorListeners.delete(fn))
+function reportSyncError(err) {
+  console.error('Sync failed:', err)
+  const text = err?.code === 'permission-denied'
+    ? 'Someone else changed this at the same moment, so your last action didn’t go through. Check the latest details and try again.'
+    : 'Couldn’t save your last change. Check your connection and try again.'
+  syncErrorListeners.forEach((l) => l(text))
+}
+
+// Work out which documents a rule changed, giving each one the next rev number.
+function changedDocs(base, draft) {
+  const writes = []
+  const touchedListings = new Set()
+  for (const col of COLS) {
+    const before = new Map(base[col].map((x) => [x.id, x]))
+    for (const x of draft[col]) {
+      const old = before.get(x.id)
+      if (old && JSON.stringify(old) === JSON.stringify(x)) continue
+      writes.push({ col, data: x, old })
+      if (col === 'claims') touchedListings.add(x.listingId)
+    }
+  }
+  // Any change to a claim also bumps its listing, so two claims on the same food can't both get through.
+  for (const id of touchedListings) {
+    if (writes.some((w) => w.col === 'listings' && w.data.id === id)) continue
+    const data = draft.listings.find((l) => l.id === id)
+    if (data) writes.push({ col: 'listings', data, old: base.listings.find((l) => l.id === id) })
+  }
+  for (const w of writes) w.data.rev = (w.old?.rev || 0) + 1
+  if (draft.clockOffset !== base.clockOffset) {
+    draft.metaRev = base.metaRev + 1
+    writes.push({ col: 'meta', data: { id: META, seededAt: Date.now(), clockOffset: draft.clockOffset, rev: draft.metaRev } })
+  }
+  return writes
+}
+
+async function pushWrites(writes) {
+  for (let i = 0; i < writes.length; i += 450) {
+    const batch = writeBatch(db)
+    writes.slice(i, i + 450).forEach((w) => batch.set(doc(db, w.col, w.data.id), w.data))
+    await batch.commit()
+  }
+}
+
+function commit(fn, { quiet = false } = {}) {
+  if (status !== 'ready') return { error: 'Still connecting to AnnSetu. Try again in a moment.' }
+  if (!authEmail) return { error: 'Sign in again to continue.' }
+  const draft = structuredClone(state)
   const result = fn(draft, nowOf(draft)) || {}
   if (result.error || result.skip) return result
-  try {
-    localStorage.setItem(KEY, JSON.stringify(draft))
-  } catch {
-    return { error: 'This browser’s storage is full, usually because of photos. Use fewer photos, or reset the demo data.' }
-  }
+  const writes = changedDocs(state, draft)
+  if (!writes.length) return { ok: true, ...result }
   state = draft
   emit()
+  pushWrites(writes).catch((err) => { if (!quiet) reportSyncError(err) })
   return { ok: true, ...result }
 }
 
@@ -71,28 +170,78 @@ function notify(d, userId, text, extra = {}) {
   d.notifications.push({ id: uid('nt'), userId, text, at: nowOf(d), read: false, ...extra })
 }
 
+/* ---------- demo data ---------- */
+
+// Passwords live only in Firebase Auth, never in Firestore.
+const seedDocs = (now) => {
+  const s = seedState(now)
+  s.users.forEach((u) => { delete u.password })
+  return s
+}
+const SEED_EMAILS = new Set(seedState(Date.now()).users.map((u) => u.email.toLowerCase()))
+
+async function writeSeed() {
+  const s = seedDocs(Date.now())
+  const writes = [{ col: 'meta', data: { id: META, seededAt: s.seededAt, clockOffset: 0, rev: 1 } }]
+  COLS.forEach((col) => s[col].forEach((x) => writes.push({ col, data: { ...x, rev: 1 } })))
+  // The meta document goes in the first batch, so if two tabs seed at once the second is rejected whole.
+  await pushWrites(writes)
+}
+
+async function ensureSeeded() {
+  await whenReady()
+  if (state.seeded) return
+  try { await writeSeed() } catch (err) { if (err.code !== 'permission-denied') throw err }
+}
+
 /* ---------- session ---------- */
 
-export function login(email, password) {
-  const u = state.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase())
-  if (!u || u.password !== password) return fail('That email and password don’t match an account.')
-  sessionId = u.id
-  sessionStorage.setItem(SESSION, u.id)
+const AUTH_ERRORS = {
+  'auth/invalid-credential': 'That email and password don’t match an account.',
+  'auth/invalid-login-credentials': 'That email and password don’t match an account.',
+  'auth/wrong-password': 'That email and password don’t match an account.',
+  'auth/user-not-found': 'That email and password don’t match an account.',
+  'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
+  'auth/weak-password': 'Use a password with at least 8 characters.',
+  'auth/too-many-requests': 'Too many attempts. Wait a minute and try again.',
+  'auth/network-request-failed': 'You’re offline. Connect to the internet to sign in.',
+  'auth/operation-not-allowed': 'Email sign-in isn’t turned on for this Firebase project. Enable Email/Password in Firebase Authentication.',
+}
+const authFail = (err) => fail(AUTH_ERRORS[err.code] || `Couldn’t sign in (${err.code || err.message}).`)
+
+export async function login(email, password) {
+  if (!configured) return fail('Firebase isn’t configured. Add the keys to .env.')
+  const e = email.trim().toLowerCase()
+  try {
+    await signInWithEmailAndPassword(auth, e, password)
+  } catch (err) {
+    // Demo people get their sign-in account the first time anyone signs in as them.
+    const firstDemoLogin = password === DEMO_PASSWORD && SEED_EMAILS.has(e) && ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/user-not-found'].includes(err.code)
+    if (!firstDemoLogin) return authFail(err)
+    try { await createUserWithEmailAndPassword(auth, e, password) } catch (err2) { return authFail(err2.code === 'auth/email-already-in-use' ? err : err2) }
+  }
+  authEmail = e
   emit()
-  return { ok: true, user: u }
+  try { await ensureSeeded() } catch (err) { return fail(`Signed in, but couldn’t load the demo data (${err.code || err.message}).`) }
+  return { ok: true }
 }
 
-export function logout() {
-  sessionId = null
-  sessionStorage.removeItem(SESSION)
-  emit()
+export async function logout() {
+  if (auth) await signOut(auth)
 }
 
-export function signup(data) {
-  const res = commit((d, now) => {
-    if (d.users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) return fail('An account with this email already exists. Sign in instead.')
+export async function signup(data) {
+  if (!configured) return fail('Firebase isn’t configured. Add the keys to .env.')
+  await whenReady()
+  const email = data.email.trim().toLowerCase()
+  if (state.users.some((u) => u.email.toLowerCase() === email)) return fail('An account with this email already exists. Sign in instead.')
+  try { await createUserWithEmailAndPassword(auth, email, data.password) } catch (err) { return authFail(err) }
+  authEmail = email
+  await ensureSeeded()
+  const { password: _omit, ...profile } = data
+  return commit((d, now) => {
     const user = {
-      id: uid(data.role[0]), joinedAt: now, ...data,
+      id: uid(data.role[0]), joinedAt: now, ...profile, email,
       // Providers with a valid 14-digit FSSAI licence number are verified at once; NGOs and volunteers wait for an admin.
       verified: data.role === 'provider' && /^\d{14}$/.test(data.fssai || ''),
     }
@@ -103,8 +252,6 @@ export function signup(data) {
     }
     return { user }
   })
-  if (res.ok) { sessionId = res.user.id; sessionStorage.setItem(SESSION, res.user.id); emit() }
-  return res
 }
 
 export const updateProfile = (userId, patch) => commit((d) => { Object.assign(byId(d, userId), patch) })
@@ -341,6 +488,7 @@ export const markThreadRead = (threadId, userId) => commit((d) => {
 /* ---------- timers: no-shows, escalation to volunteers, expiry ---------- */
 
 export function runMaintenance() {
+  if (status !== 'ready' || !authEmail || !state.seeded) return { skip: true }
   return commit((d, now) => {
     let changed = false
     for (const c of d.claims) {
@@ -381,19 +529,43 @@ export function runMaintenance() {
       }
     }
     return changed ? {} : { skip: true }
-  })
+  }, { quiet: true })
 }
 
 /* ---------- demo controls ---------- */
 
 export const advanceClock = (minutes) => commit((d) => { d.clockOffset = (d.clockOffset || 0) + minutes * R.MIN })
-export function resetDemo() {
-  localStorage.setItem(KEY, JSON.stringify(seedState(Date.now())))
-  state = load()
-  emit()
+
+export async function resetDemo() {
+  if (!authEmail) return fail('Sign in first, then reset the demo data.')
+  await whenReady()
+  // Overwrite in place rather than delete-then-reseed, so nobody's profile disappears and signs them out.
+  const fresh = seedDocs(Date.now())
+  const writes = [{ col: 'meta', data: { id: META, seededAt: fresh.seededAt, clockOffset: 0, rev: state.metaRev + 1 } }]
+  const deletes = []
+  for (const col of COLS) {
+    const current = new Map(state[col].map((x) => [x.id, x]))
+    fresh[col].forEach((x) => writes.push({ col, data: { ...x, rev: (current.get(x.id)?.rev || 0) + 1 } }))
+    const keep = new Set(fresh[col].map((x) => x.id))
+    current.forEach((x, id) => { if (!keep.has(id)) deletes.push([col, id]) })
+  }
+  try {
+    await pushWrites(writes)
+    for (let i = 0; i < deletes.length; i += 450) {
+      const batch = writeBatch(db)
+      deletes.slice(i, i + 450).forEach(([col, id]) => batch.delete(doc(db, col, id)))
+      await batch.commit()
+    }
+  } catch (err) {
+    return fail(`Couldn’t reset the demo data (${err.code || err.message}). Try again.`)
+  }
+  return { ok: true }
 }
-export function switchUser(userId) {
-  sessionId = userId
-  sessionStorage.setItem(SESSION, userId)
-  emit()
+
+// Demo people all share the demo password, so switching just signs in as them.
+export async function switchUser(userId) {
+  const u = state.users.find((x) => x.id === userId)
+  if (!u) return fail('That person no longer exists.')
+  if (!SEED_EMAILS.has(u.email.toLowerCase())) return fail(`Sign in as ${nameOf(u)} with their own password.`)
+  return login(u.email, DEMO_PASSWORD)
 }

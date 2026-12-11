@@ -21,8 +21,11 @@ function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const go = (e, p) => {
-    const res = login(e, p)
+  const [busy, setBusy] = useState(false)
+  const go = async (e, p) => {
+    setBusy(true); setError('')
+    const res = await login(e, p)
+    setBusy(false)
     if (res.error) return setError(res.error)
     nav('/app')
   }
@@ -36,14 +39,14 @@ function SignIn() {
           <input className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn btn-primary btn-lg" type="submit">Sign in</button>
+        <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <div className="divider">or try a demo account</div>
       <div className="demo-accounts">
         {DEMO_ACCOUNTS.map((a) => {
           const u = data.users.find((x) => x.email === a.email)
           return (
-            <button key={a.email} className="demo-account" onClick={() => go(a.email, DEMO_PASSWORD)}>
+            <button key={a.email} className="demo-account" disabled={busy} onClick={() => go(a.email, DEMO_PASSWORD)}>
               <Avatar user={u} size={30} />
               <span className="grow" style={{ minWidth: 0 }}>
                 <span className="small strong" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.label}</span>
@@ -91,14 +94,14 @@ function Register({ initialRole }) {
     setTimeout(() => boxes.current[0]?.focus(), 50)
   }
 
-  const finish = () => {
+  const finish = async () => {
     if (entered.join('') !== otp) return setError('That code doesn’t match. Check the code sent to your phone.')
     const location = geo || { ...AREAS[f.area], area: f.area }
     const base = { role, name: f.name.trim(), email: f.email.trim(), phone: f.phone, password: f.password, location }
     const extra = role === 'provider' ? { org: f.org.trim(), orgType: f.orgType || 'Other', fssai: f.fssai.replace(/\s/g, '') }
       : role === 'ngo' ? { org: f.org.trim(), orgType: f.orgType || 'Other', regNo: f.regNo.trim(), needToday: Number(f.needToday) || 20 }
       : { idType: f.idType, idLast4: f.idNumber.replace(/\s/g, '').slice(-4), vehicle: f.vehicle, radiusKm: Number(f.radiusKm) }
-    const res = signup({ ...base, ...extra })
+    const res = await signup({ ...base, ...extra })
     if (res.error) { setOtp(null); return setError(res.error) }
     nav('/app')
   }

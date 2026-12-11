@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// AnnSetu Firestore rules.
+// - Anyone can read listings, claims, requests, people and the app clock, so the public impact page works.
+// - Messages and notifications need a signed-in user.
+// - Writes need a signed-in user, and every write must raise the document's `rev` by exactly one.
+//   Two people editing the same document at once can't both win: the later write is rejected.
+// - A claim can only be written in the same batch as a rev bump on its listing, so two NGOs can't
+//   both reserve the last plates.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function nextRev() {
+      return resource == null
+        ? request.resource.data.rev == 1
+        : request.resource.data.rev == resource.data.rev + 1;
+    }
+
+    function listingBumped(listingId) {
+      let path = /databases/$(database)/documents/listings/$(listingId);
+      return !exists(path) || getAfter(path).data.rev == get(path).data.rev + 1;
+    }
+
+    match /{col}/{id} {
+      allow read: if col in ['users', 'listings', 'claims', 'requests', 'meta'] || signedIn();
+      allow create, update: if signedIn() && nextRev()
+        && (col != 'claims' || listingBumped(request.resource.data.listingId));
+      // Only used by "Reset demo data". Remove this before real use.
+      allow delete: if signedIn();
+    }
+  }
+}

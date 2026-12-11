@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.5.0",
     "html5-qrcode": "^2.3.9",
     "leaflet": "^1.9.4",
     "qrcode.react": "^4.2.0",

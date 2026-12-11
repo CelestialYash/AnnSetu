@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { useData, useSessionUser, useNow, logout, markAllRead, advanceClock, resetDemo, switchUser } from '../lib/store.js'
+import { useData, useSessionUser, useNow, logout, markAllRead, advanceClock, resetDemo, switchUser, onSyncError } from '../lib/store.js'
 import { timeAgo, fmtDuration, threadsFor } from '../lib/logic.js'
 import { Avatar, Icon, ROLE } from './ui.jsx'
 
@@ -77,7 +77,7 @@ export function AppShell({ children }) {
             <div className="strong small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.org || user.name}</div>
             <div className="tiny muted">{ROLE[user.role].label}{!user.verified && ', pending'}</div>
           </div>
-          <button className="btn btn-quiet btn-icon btn-sm" onClick={() => { logout(); nav('/') }} aria-label="Sign out" title="Sign out"><Icon name="out" size={16} /></button>
+          <button className="btn btn-quiet btn-icon btn-sm" onClick={async () => { await logout(); nav('/') }} aria-label="Sign out" title="Sign out"><Icon name="out" size={16} /></button>
         </div>
       </aside>
       <div className="main">
@@ -86,7 +86,7 @@ export function AppShell({ children }) {
           <div className="grow" />
           <span className={`chip chip-${ROLE[user.role].tone} hide-mobile`}><Icon name={ROLE[user.role].icon} size={13} /> {ROLE[user.role].label}</span>
           <Bell user={user} />
-          <button className="btn btn-quiet btn-icon mobile-only" onClick={() => { logout(); nav('/') }} aria-label="Sign out"><Icon name="out" /></button>
+          <button className="btn btn-quiet btn-icon mobile-only" onClick={async () => { await logout(); nav('/') }} aria-label="Sign out"><Icon name="out" /></button>
         </header>
         <main className="content">{children}</main>
       </div>
@@ -153,6 +153,12 @@ export function Toasts() {
   const seen = useRef(null)
   const [items, setItems] = useState([])
   useEffect(() => { seen.current = null }, [user?.id])
+  // A change that Firestore rejected (usually someone else got there first) shows as a toast.
+  useEffect(() => onSyncError((text) => {
+    const id = `err${Date.now()}`
+    setItems((x) => [...x, { id, text, tone: 'rose' }].slice(-4))
+    setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), 9000)
+  }), [])
   useEffect(() => {
     if (!user) return
     const mine = data.notifications.filter((n) => n.userId === user.id)
@@ -185,6 +191,14 @@ export function DemoTools() {
   const user = useSessionUser()
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState('')
+  const run = async (label, fn) => {
+    setBusy(label)
+    const res = await fn()
+    setBusy('')
+    if (res?.error) alert(res.error)
+    return res
+  }
   return (
     <div className="demo-fab">
       {open && (
@@ -197,13 +211,13 @@ export function DemoTools() {
           <div className="field">
             <span className="small">Skip time ahead</span>
             <div className="row" style={{ '--gap': '6px' }}>
-              {[10, 20, 45].map((m) => <button key={m} className="btn btn-sm" onClick={() => advanceClock(m)}>+{m} min</button>)}
+              {[10, 20, 45].map((m) => <button key={m} className="btn btn-sm" onClick={() => { const r = advanceClock(m); if (r.error) alert(r.error) }}>+{m} min</button>)}
             </div>
             <small>Triggers volunteer alerts, no-shows and expiry.</small>
           </div>
           <label className="field">
             <span className="small">Act as</span>
-            <select className="input" value={user?.id || ''} onChange={(e) => { switchUser(e.target.value); nav('/app') }}>
+            <select className="input" value={user?.id || ''} disabled={!!busy} onChange={async (e) => { const r = await run('switch', () => switchUser(e.target.value)); if (r?.ok) nav('/app') }}>
               <option value="" disabled>Choose a person</option>
               {['provider', 'ngo', 'volunteer', 'admin'].map((g) => (
                 <optgroup key={g} label={ROLE[g].label}>
@@ -212,7 +226,7 @@ export function DemoTools() {
               ))}
             </select>
           </label>
-          <button className="btn btn-danger btn-sm" onClick={() => { if (confirm('Reset all demo data to the starting state?')) resetDemo() }}>Reset demo data</button>
+          <button className="btn btn-danger btn-sm" disabled={!!busy} onClick={() => { if (confirm('Reset all demo data for everyone to the starting state?')) run('reset', resetDemo) }}>{busy === 'reset' ? 'Resetting…' : 'Reset demo data'}</button>
         </div>
       )}
       <button className="btn btn-sm" onClick={() => setOpen(!open)} aria-expanded={open} style={{ width: '100%' }}>

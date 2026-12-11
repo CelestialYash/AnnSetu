@@ -461,3 +461,10 @@ input[type='range'] { width: 100%; accent-color: var(--brand); height: 26px; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mint-ink); flex: none; box-shadow: 0 0 0 0 rgba(43, 106, 78, .5); animation: live 2s ease-out infinite; }
 @keyframes live { 70% { box-shadow: 0 0 0 9px rgba(43, 106, 78, 0); } 100% { box-shadow: 0 0 0 0 rgba(43, 106, 78, 0); } }
 @media (max-width: 960px) { .meter { grid-template-columns: 1fr; padding: 24px 20px; gap: 20px; } .equivs { grid-template-columns: 1fr; } .equiv { flex-direction: row; align-items: center; } }
+
+/* Shown while Firebase connects */
+.connecting { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; }
+.connecting p { max-width: 42ch; }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--mint-soft); border-top-color: var(--brand); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s } }
