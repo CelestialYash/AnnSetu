@@ -1,56 +1,155 @@
 # AnnSetu
 
-Surplus food from kitchens to the people who need it, before it stops being safe to eat.
+**Surplus food, shared in time.** AnnSetu ("food bridge") connects restaurants, hostels, canteens and caterers that have safe, untouched leftover food with verified NGOs and volunteers nearby, so the food reaches people before it stops being safe to eat.
 
-Restaurants, hostels, canteens and caterers post leftover food. Verified NGOs nearby reserve only the plates they need, and the rest stays open to others. If no NGO reserves it in time, nearby volunteers are alerted to collect it and drop it at a verified NGO or community fridge.
+![AnnSetu landing page](docs/screenshots/landing.png)
 
-## Run it
+## The problem
 
-```bash
-npm install
-npm run dev      # http://localhost:5173
-```
+Kitchens throw away good food every night because they can't find anyone to take it quickly. Shelters and community kitchens nearby don't know the food exists. Most redistribution tools either ignore food safety or treat a 40-plate batch as all-or-nothing, so a small NGO that needs 25 plates can't take part.
 
-No keys or backend needed. Data lives in the browser (localStorage) and syncs live between tabs. Each tab keeps its own sign-in, so you can be the provider in one tab and an NGO in another.
+## How AnnSetu works
 
-Demo data resets to a fresh state when the storage format changes. Demo accounts (password `demo1234`): `provider@demo.in`, `ngo@demo.in`, `ngo2@demo.in`, `volunteer@demo.in`, `admin@demo.in`. The sign-in page has one-click buttons for each.
+1. **Post.** A kitchen lists the dish, quantity (plates, kg or packets), photos, allergens, when it was cooked and how it's stored. The app works out how long the food stays safe and caps the pickup deadline to that.
+2. **Match.** Verified NGOs nearby get an alert. Listings are ranked by distance, time left and how much of each NGO's daily need they cover. An NGO reserves **only what it needs**. The rest goes straight back on offer, and other NGOs are alerted again.
+3. **Fall back to volunteers.** If food is still unclaimed after 20 minutes (or 40% of the pickup window), registered volunteers nearby are alerted. They collect it and drop it at a verified NGO or community fridge.
+4. **Hand over.** The collector shows a QR pickup pass. The kitchen scans it (or types the code) to confirm the handover.
+5. **Count.** The collector checks the food's condition, then marks it delivered. Only delivered food counts towards impact and the leaderboard.
 
-The **Demo tools** button (bottom left) skips the shared clock ahead, switches person and resets the data.
+NGOs can also **ask for food** before anyone has posted it. Kitchens nearby see the request and can press *Offer food*, which reserves the NGO's share as soon as the listing goes live.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![NGO feed ranked by match](docs/screenshots/ngo-feed.png) | ![Reserving part of a batch](docs/screenshots/reserve.png) |
+| **NGO feed.** Food ranked by distance, urgency and need, with photos and a bar showing how each batch is split. | **Partial claims.** Take 25 of 40 plates; the striped section previews your share and the rest stays open. |
+| ![Kitchen dashboard](docs/screenshots/provider-dashboard.png) | ![Posting surplus food](docs/screenshots/post-food.png) |
+| **Kitchen dashboard.** Live listings, who is on the way, and NGO requests nearby. | **Posting food.** Units, photos and allergens, with a live safety check that blocks food past its safe window. |
+| ![Messages](docs/screenshots/messages.png) | ![Public impact page](docs/screenshots/impact.png) |
+| **Messages.** One conversation per listing or request, with quick replies and a call button. | **Impact.** People fed, food kept out of landfill and CO₂ avoided, counted only from delivered food. |
 
 ## Features
 
-| Feature | Where |
+**For kitchens**
+- Post surplus in under a minute, in plates, kg or packets, with up to three photos
+- Split one batch across several NGOs automatically
+- See NGO requests nearby and answer them with one click
+- Confirm each pickup by scanning the collector's QR pass
+- Track meals delivered, rank and badge (Bronze, Silver, Gold) on the top donors leaderboard
+
+**For NGOs**
+- Set how many meals you need today; the feed ranks food by how well it fits
+- Reserve only your share (at least 5 plates or 2 kg, so leftovers stay worth collecting)
+- Message a kitchen before reserving ("Is it still hot?") or call them directly
+- Post a request when nothing suitable is listed
+
+**For volunteers**
+- Alerted only when no NGO has stepped in, within a travel radius you choose
+- Pick a verified NGO or community fridge to drop the food at
+
+**Trust and safety**
+- Phone OTP at sign-up; kitchens give a 14-digit FSSAI licence number
+- An admin approves NGOs (registration number) and volunteers (government ID; only the last 4 digits are stored) before they can reserve
+- Food past its safe window can't be posted, and every listing needs a hygiene declaration
+- Reservations are released after 45 minutes if nobody arrives
+- Collectors check look, smell, temperature and packaging before serving; failed checks alert the kitchen and the admin
+
+## Rules the app enforces
+
+| Rule | Value |
 |---|---|
-| Registration with OTP for providers (FSSAI licence), NGOs (registration number, daily need) and volunteers (ID, vehicle, travel radius) | `src/pages/Auth.jsx` |
-| Admin approves NGOs and volunteers before they can reserve | `src/pages/Admin.jsx` |
-| Food listing with plates, diet, allergens, cooking time, storage and pickup window | `src/pages/NewListing.jsx` |
-| Safety rules: food past its safe window can't be posted, and the pickup deadline is capped | `safety()` in `src/lib/logic.js` |
-| **Partial claims**: NGO sets its daily need (in meals) and reserves only that much; the rest goes live again and nearby NGOs are re-alerted | `reserve()` in `src/lib/store.js` |
-| Matching: ranks listings by distance, urgency and how much of the NGO's need each covers; hides ones it can't reach in time | `matchListing()` in `src/lib/logic.js` |
-| **Volunteer fallback**: after 20 min (or 40% of the window) with plates left, volunteers within their radius are alerted; they must pick a drop-off NGO | `runMaintenance()` in `src/lib/store.js` |
-| QR pickup pass, verified by the provider (camera scan or typed code) | `src/components/Pass.jsx`, `src/components/Listing.jsx` |
-| Condition checklist before food counts as delivered; failures are flagged to the provider and admin | `src/pages/MyPickups.jsx` |
-| No-shows release their plates after 45 minutes | `runMaintenance()` |
-| **Top donors leaderboard** with badges, counted only by meals actually delivered | `src/pages/Impact.jsx` |
-| Impact dashboard: meals, kg saved, CO₂e avoided, 14-day chart | `src/pages/Impact.jsx` |
-| **Messaging**: one thread per listing or request between kitchen and NGO/volunteer, quick replies, call button, inbox with unread counts | `src/components/Chat.jsx`, `src/pages/Messages.jsx` |
-| **NGO food requests**: NGO asks for an amount by a time; nearby kitchens are alerted and can *Offer food*, which pre-fills the post form and reserves the NGO's share on posting | `src/pages/Requests.jsx`, `createListing()` |
-| **Units**: list in plates, kg or packets; everything converts through meals so claims, matching and the leaderboard stay fair | `UNITS` in `src/lib/logic.js` |
-| **Food photos**: up to 3 per listing, compressed in the browser before saving | `PhotoPicker` in `src/components/ui.jsx` |
+| Safe window after cooking | 2 h at room temperature, 6 h kept hot (above 60°C), 24 h refrigerated, 48 h sealed |
+| Minimum safe time left to post | 30 minutes |
+| Volunteer alert | After 20 minutes unclaimed, or 40% of the pickup window, whichever is sooner |
+| Reservation hold | 45 minutes |
+| Minimum share | 5 plates, 2 kg or 5 packets (or whatever is left, if less) |
+| NGO alert radius | 12 km |
+| Match score | 40% distance, 35% urgency, 25% how much of the NGO's need it covers |
+| Unit conversion | 1 plate = 1 meal ≈ 350 g; 1 packet = 1 meal ≈ 400 g |
+| CO₂e avoided | 2.5 kg per kg of food saved |
 
-## 3-minute demo script
+The safe windows are a conservative rule of thumb based on common time-and-temperature guidance. Check them against FSSAI guidelines before real-world use.
 
-1. **Tab A**: sign in as *Sahyadri Boys Hostel*. Post 40 plates of dal chawal (or use the one already listed).
-2. **Tab B**: sign in as *Annapurna Food Bank* (need: 25). The dal chawal ranks near the top. Reserve: the slider defaults to 25, and the share bar shows the other 15 staying open. Tab A updates live: "15 plates still available".
-3. **Tab B**: switch to *Sneh Shelter Home* with Demo tools. It sees exactly 15 plates left.
-4. **Tab A**: in *Post food*, set the cooking time to 4 hours ago and storage to room temperature. Posting is blocked, which shows the safety rules are enforced.
-5. **Tab A**: *Confirm a pickup* and type Annapurna's pass code. **Tab B** (Annapurna, *My pickups*): tick the condition checks and mark it delivered. The leaderboard and impact numbers go up.
-6. Contact: as Annapurna, press *Message* on a listing and ask a question. Switch to the hostel: *Messages* shows an unread badge; reply with a quick reply.
-7. Requests: as the hostel, open *NGO requests* and press *Offer food* on Roti Ghar's request. The form is pre-filled; add a photo, switch to kg and post. Roti Ghar's share is reserved for them at once.
-8. Volunteer fallback: post a new listing, then use *Demo tools → +20 min*. Switch to *Meera Patil*: she has an alert, reserves the plates and picks a drop-off NGO.
+## Run it locally
 
-## Moving to a real backend
+You need Node.js 18 or later.
 
-All reads and writes go through `src/lib/store.js`, and all business rules are pure functions in `src/lib/logic.js`. To move to Firebase, re-implement `store.js` with Firestore: use a transaction in `reserve()`, and run `runMaintenance()` as a scheduled Cloud Function. Swap toasts for FCM push notifications.
+```bash
+git clone https://github.com/CelestialYash/Adhvit-Hackathon.git
+cd Adhvit-Hackathon
+npm install
+npm run dev
+```
 
-Safety windows are a conservative rule of thumb based on common time-and-temperature guidance. Check them against FSSAI guidelines before real use.
+Open http://localhost:5173. No API keys or backend are needed: data is stored in the browser and syncs live between tabs. Each tab keeps its own sign-in, so you can be a kitchen in one tab and an NGO in another and watch updates arrive instantly.
+
+### Demo accounts
+
+All use the password `demo1234`. The sign-in page has a one-click button for each.
+
+| Role | Email | Account |
+|---|---|---|
+| Kitchen | `provider@demo.in` | Sahyadri Boys Hostel |
+| NGO | `ngo@demo.in` | Annapurna Food Bank |
+| NGO | `ngo2@demo.in` | Sneh Shelter Home |
+| Volunteer | `volunteer@demo.in` | Meera Patil |
+| Admin | `admin@demo.in` | Platform admin |
+
+The **Demo tools** button moves the clock forward (to trigger volunteer alerts, no-shows and expiry), switches person, and resets all data.
+
+## 3-minute demo
+
+1. **Tab A:** sign in as *Sahyadri Boys Hostel*. Its dal chawal listing (40 plates) is live.
+2. **Tab B:** sign in as *Annapurna Food Bank* (needs 25 meals). Press *Message* on the dal chawal and ask a question. Tab A shows an unread badge on *Messages*; reply with a quick reply.
+3. **Tab B:** press *Reserve*. The slider defaults to 25 and the bar shows 15 staying open. Tab A updates live.
+4. **Tab B:** switch to *Sneh Shelter Home* in Demo tools. It sees exactly 15 plates left.
+5. **Tab A:** in *Post food*, set the cooking time to 4 hours ago and storage to room temperature. Posting is blocked.
+6. **Tab A:** open *NGO requests* and press *Offer food* on Roti Ghar's request. The form is pre-filled; add a photo, switch to kg and post. Roti Ghar's share is reserved at once.
+7. **Tab A:** *Confirm a pickup* with Annapurna's pass code. **Tab B** (as Annapurna, *My pickups*): tick the condition checks and mark it delivered. The impact numbers go up.
+8. **Volunteers:** use *Demo tools → +20 min*, then switch to *Meera Patil*. She has an alert, reserves the food and picks where to drop it.
+
+## Tech stack
+
+| | |
+|---|---|
+| Frontend | React 19, React Router, Vite |
+| Maps | Leaflet with OpenStreetMap / CARTO tiles (no API key) |
+| QR | `qrcode.react` to generate passes, `html5-qrcode` to scan them |
+| Data | Local-first store in `localStorage`, synced across tabs |
+| Styling | Hand-written CSS with pastel colours per role, Bricolage Grotesque and Instrument Sans |
+
+## Project structure
+
+```
+src/
+  lib/
+    logic.js         Business rules as pure functions: safety, matching, units, impact
+    store.js         Every read and write: listings, claims, requests, messages, timers
+    seed.js          Demo city (Pune), accounts, live listings and two weeks of history
+  components/
+    Shell.jsx        Sidebar layout, notifications, toasts, demo tools
+    ui.jsx           Icons, share bar, timers, modals, photo picker
+    Chat.jsx         Conversation thread and Message / Call buttons
+    ImpactMeter.jsx  Animated gauge on the public impact page
+    Listing.jsx      Listing details and QR pickup confirmation
+    Pass.jsx         QR pickup pass
+    MapView.jsx      Leaflet map
+  pages/
+    Landing, Auth, ProviderHome, NewListing, FindFood, MyPickups,
+    Requests, Messages, Impact, Admin
+```
+
+## Moving to production
+
+All business rules live in `logic.js` as pure functions, and all data access goes through `store.js`. To run it for real:
+
+- Re-implement `store.js` on Firebase (Firestore and Auth) or Node.js with Postgres. Use a transaction in `reserve()` so two NGOs can't claim the same food.
+- Run `runMaintenance()` (expiry, no-shows, volunteer alerts) as a scheduled job.
+- Send alerts as push notifications (FCM) and SMS instead of in-app toasts.
+- Store photos in object storage instead of the browser.
+- Planned: kitchens upload required certificates (food licence, hygiene rating) for admin review.
+
+---
+
+Built for the Adhvit Hackathon, problem statement *Food Waste Tracking and Redistribution*.
