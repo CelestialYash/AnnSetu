@@ -114,7 +114,7 @@ The **Demo tools** button moves the clock forward (to trigger volunteer alerts, 
 | | |
 |---|---|
 | Frontend | React 19, React Router, Vite |
-| Maps | Leaflet with OpenStreetMap / CARTO tiles (no API key) |
+| Maps | Leaflet with OpenStreetMap tiles (no API key) |
 | QR | `qrcode.react` to generate passes, `html5-qrcode` to scan them |
 | Data | Local-first store in `localStorage`, synced across tabs |
 | Styling | Hand-written CSS with pastel colours per role, Bricolage Grotesque and Instrument Sans |

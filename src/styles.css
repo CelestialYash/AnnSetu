@@ -304,6 +304,8 @@ input[type='range'] { width: 100%; accent-color: var(--brand); height: 26px; }
 /* ---------- map ---------- */
 .map { height: 480px; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); z-index: 0; box-shadow: var(--shadow-1); }
 .leaflet-container { font-family: var(--body); background: var(--mint-soft); }
+/* Soften the standard OpenStreetMap colours to sit with the pastel palette */
+.leaflet-tile-pane { filter: saturate(.55) brightness(1.04) contrast(.95); }
 .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(31, 42, 37, .3); display: grid; place-items: center; }
 .pin span { transform: rotate(45deg); font-family: var(--display); font-weight: 700; font-size: 0.68rem; }
 .leaflet-popup-content-wrapper { border-radius: var(--r-md); box-shadow: var(--shadow-2); }

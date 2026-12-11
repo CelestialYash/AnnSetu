@@ -13,8 +13,9 @@ export default function MapView({ center, radiusKm, points, me, height }) {
     <div className="map" style={height ? { height } : undefined}>
       <MapContainer center={[center.lat, center.lng]} zoom={12} scrollWheelZoom={false} style={{ height: '100%', width: '100%' }}>
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
         {radiusKm && <Circle center={[center.lat, center.lng]} radius={radiusKm * 1000} pathOptions={{ color: '#2B6A4E', weight: 1.5, fillColor: '#CDEBDC', fillOpacity: 0.18, dashArray: '6 6' }} />}
         {me && <Marker position={[me.lat, me.lng]} icon={pin(`var(--${me.tone})`, 'You')}><Popup>{me.label}</Popup></Marker>}
