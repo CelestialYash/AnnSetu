@@ -113,23 +113,23 @@ export function seedState(now) {
     return l
   }
   live({
-    id: 'L1', providerId: 'p2', title: 'Dal chawal with jeera aloo', totalQty: 40, storage: 'hot',
+    id: 'L1', providerId: 'p2', title: 'Dal chawal with jeera aloo', totalQty: 40, storage: 'hot', photos: ['/food/dal-chawal.jpg'],
     preparedAt: now - 30 * MIN, createdAt: now - 4 * MIN, pickupBy: now + 3 * HOUR,
     notes: 'Packed in 4 steel containers of 10 plates each. Bring your own carry bags.',
   })
   live({
-    id: 'L2', providerId: 'p1', title: 'Paneer butter masala & butter naan', totalQty: 24, storage: 'hot', allergens: ['Dairy', 'Gluten'],
+    id: 'L2', providerId: 'p1', title: 'Paneer butter masala & butter naan', totalQty: 24, storage: 'hot', allergens: ['Dairy', 'Gluten'], photos: ['/food/paneer.jpg'],
     preparedAt: now - 70 * MIN, createdAt: now - 25 * MIN, pickupBy: now + 150 * MIN,
   })
   claims.push({ id: 'c-live-1', listingId: 'L2', claimerId: 'n3', claimerRole: 'ngo', qty: 10, status: 'reserved', code: 'SNEH42', reservedAt: now - 12 * MIN, arriveBy: now + 33 * MIN })
   live({
-    id: 'L3', providerId: 'p3', title: 'Veg pulao & boondi raita', totalQty: 20, unit: 'kg', storage: 'chilled', allergens: ['Dairy'],
+    id: 'L3', providerId: 'p3', title: 'Veg pulao & boondi raita', totalQty: 20, unit: 'kg', storage: 'chilled', allergens: ['Dairy'], photos: ['/food/pulao.jpg'],
     preparedAt: now - 3 * HOUR, createdAt: now - 50 * MIN, pickupBy: now + 5 * HOUR,
     notes: 'In 5 kg food-grade tubs. Raita packed separately.',
   })
   claims.push({ id: 'c-live-2', listingId: 'L3', claimerId: 'n2', claimerRole: 'ngo', qty: 10, status: 'picked_up', code: 'ROTI77', reservedAt: now - 40 * MIN, arriveBy: now + 5 * MIN, pickedUpAt: now - 6 * MIN })
   const L4 = live({
-    id: 'L4', providerId: 'p4', title: 'Wedding buffet: veg biryani & gulab jamun', totalQty: 80, storage: 'hot', allergens: ['Dairy', 'Nuts'],
+    id: 'L4', providerId: 'p4', title: 'Wedding buffet: veg biryani & gulab jamun', totalQty: 80, storage: 'hot', allergens: ['Dairy', 'Nuts'], photos: ['/food/biryani.jpg'],
     preparedAt: now - 2 * HOUR, createdAt: now - 45 * MIN, pickupBy: now + 70 * MIN,
     notes: 'Large aluminium trays. Needs a car or two scooter trips.',
   })
@@ -161,5 +161,5 @@ export function seedState(now) {
     msg('m3', 'n3', 'Thank you! Does the naan contain egg? A few of our residents avoid it.', now - 3 * MIN),
   ]
 
-  return { version: 2, seededAt: now, clockOffset: 0, users, listings, claims, notifications, requests, messages }
+  return { version: 3, seededAt: now, clockOffset: 0, users, listings, claims, notifications, requests, messages }
 }

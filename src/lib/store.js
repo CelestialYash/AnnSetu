@@ -5,7 +5,7 @@ import { useSyncExternalStore, useEffect, useState } from 'react'
 import { seedState } from './seed.js'
 import * as R from './logic.js'
 
-const KEY = 'annsetu:data:v2'
+const KEY = 'annsetu:data:v3'
 const SESSION = 'annsetu:session'
 
 function load() {

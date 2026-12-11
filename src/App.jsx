@@ -41,6 +41,7 @@ export default function App() {
   const { pathname } = useLocation()
   useEffect(() => {
     localStorage.removeItem('annsetu:data:v1')
+    localStorage.removeItem('annsetu:data:v2')
     runMaintenance()
     const t = setInterval(runMaintenance, 4000)
     return () => clearInterval(t)
