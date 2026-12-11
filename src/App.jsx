@@ -12,6 +12,7 @@ import MyPickups from './pages/MyPickups.jsx'
 import Requests from './pages/Requests.jsx'
 import Messages from './pages/Messages.jsx'
 import Admin from './pages/Admin.jsx'
+import { NativeBridge } from './lib/native.jsx'
 
 function Connecting({ status, error }) {
   const message = {
@@ -82,6 +83,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toasts />
+      <NativeBridge />
     </>
   )
 }

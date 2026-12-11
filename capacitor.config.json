@@ -1,0 +1,19 @@
+{
+  "appId": "in.annsetu.app",
+  "appName": "AnnSetu",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#F5F7F4"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#F5F7F4",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#2F6B52"
+    }
+  }
+}

@@ -63,6 +63,13 @@ function DeliverModal({ claim, listing, onClose }) {
 
 const HISTORY = { delivered: ['Delivered', 'mint'], cancelled: ['Cancelled', 'line'], no_show: ['Expired before pickup', 'peach'], flagged: ['Reported a problem', 'rose'] }
 
+// Opens Google Maps turn-by-turn (the Maps app on Android, the website elsewhere).
+function Directions({ to, label = 'Directions' }) {
+  if (!to?.location) return null
+  const href = `https://www.google.com/maps/dir/?api=1&destination=${to.location.lat},${to.location.lng}&travelmode=driving`
+  return <a className="btn btn-sm" href={href} target="_blank" rel="noreferrer"><Icon name="map" size={15} /> {label}</a>
+}
+
 export default function MyPickups() {
   const data = useData()
   const user = useSessionUser()
@@ -114,6 +121,7 @@ export default function MyPickups() {
                   <>
                     <PickupPass claim={c} listing={l} provider={p} now={now} />
                     <div className="row" style={{ '--gap': '6px' }}>
+                      <Directions to={p} />
                       <ContactButtons me={user} other={p} subject={{ type: 'listing', id: l.id }} label="Message kitchen" />
                       <div className="grow" />
                       <button className="btn btn-quiet btn-sm" onClick={() => confirm('Cancel this reservation? The food goes back on offer.') && cancelReservation(c.id)}>Cancel reservation</button>
@@ -124,6 +132,7 @@ export default function MyPickups() {
                     <p className="small muted">Picked up from {p.org} at {fmtTime(c.pickedUpAt)}.</p>
                     <div className="row" style={{ '--gap': '6px' }}>
                       <button className="btn btn-primary" onClick={() => setDeliver(c.id)}><Icon name="check" size={16} /> Check food and mark delivered</button>
+                      {c.dropoffId && <Directions to={U(c.dropoffId)} label="Directions to drop-off" />}
                       <ContactButtons me={user} other={p} subject={{ type: 'listing', id: l.id }} label="Message kitchen" />
                     </div>
                   </>
