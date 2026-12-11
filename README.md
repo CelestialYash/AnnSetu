@@ -94,6 +94,19 @@ Open http://localhost:5173. Data lives in Firebase (Firestore), so every browser
 
 The first time anyone signs in with a demo account, the demo data is loaded into Firestore and that demo person's sign-in is created automatically.
 
+### Android app
+
+The Android app is the same React app wrapped with [Capacitor](https://capacitorjs.com), so it shares the website's code and Firebase data. On Android it adds an app icon and splash screen, remembers your sign-in, handles the hardware back button, shows phone notifications for new alerts while the app is in the background, and opens Google Maps for directions to the kitchen or drop-off point.
+
+You need Android Studio (with an Android SDK) and JDK 21.
+
+```bash
+npm run android        # build, copy into the Android project and open Android Studio, then press Run
+npm run android:apk    # or build an installable APK from the command line
+```
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Copy it to any Android phone to install it (allow installs from unknown sources). After changing the web code, run `npm run android:sync` to update the app.
+
 ### Demo accounts
 
 All use the password `demo1234`. The sign-in page has a one-click button for each.
@@ -124,6 +137,7 @@ The **Demo tools** button moves the clock forward (to trigger volunteer alerts, 
 | | |
 |---|---|
 | Frontend | React 19, React Router, Vite |
+| Android app | Capacitor (native back button, notifications, status bar, splash screen) |
 | Maps | Leaflet with OpenStreetMap tiles (no API key) |
 | QR | `qrcode.react` to generate passes, `html5-qrcode` to scan them |
 | Data | Firebase Firestore (live sync, offline cache) and Firebase Auth |
